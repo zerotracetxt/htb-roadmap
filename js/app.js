@@ -1,0 +1,481 @@
+/*
+ * HTB Roadmap — application logic
+ * Vanilla JavaScript. Renders the content from data.js and manages progress,
+ * search, filters, the topic dialog and mobile navigation.
+ */
+(function () {
+  "use strict";
+
+  const DATA = window.HTB_ROADMAP;
+  if (!DATA) {
+    console.error("HTB Roadmap: data.js did not load.");
+    return;
+  }
+
+  const STORAGE_KEY = "htb-roadmap:progress:v1";
+
+  const state = {
+    done: loadProgress(),
+    query: "",
+    difficulty: "all",
+    path: "all",
+    hideDone: false,
+  };
+
+  const els = {
+    statTopics: document.getElementById("statTopics"),
+    statDone: document.getElementById("statDone"),
+    statPercent: document.getElementById("statPercent"),
+    progressBar: document.getElementById("progressBar"),
+    progressFill: document.getElementById("progressFill"),
+    startList: document.getElementById("startList"),
+    searchInput: document.getElementById("searchInput"),
+    difficultyFilter: document.getElementById("difficultyFilter"),
+    pathFilter: document.getElementById("pathFilter"),
+    hideDone: document.getElementById("hideDone"),
+    resetBtn: document.getElementById("resetBtn"),
+    resultCount: document.getElementById("resultCount"),
+    roadmapBody: document.getElementById("roadmapBody"),
+    emptyState: document.getElementById("emptyState"),
+    resourceGrid: document.getElementById("resourceGrid"),
+    navToggle: document.getElementById("navToggle"),
+    siteNav: document.getElementById("siteNav"),
+    dialog: document.getElementById("topicDialog"),
+    dialogContent: document.getElementById("dialogContent"),
+  };
+
+  const topicById = new Map(DATA.TOPICS.map((t) => [t.id, t]));
+
+  /* ---------- Utilities ---------- */
+
+  function esc(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function slugify(text) {
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  }
+
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch (err) {
+      return new Set();
+    }
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...state.done]));
+    } catch (err) {
+      // Storage may be unavailable (private mode, blocked). Progress still works for this session.
+    }
+  }
+
+  function isDone(id) {
+    return state.done.has(id);
+  }
+
+  function setDone(id, value) {
+    if (value) {
+      state.done.add(id);
+    } else {
+      state.done.delete(id);
+    }
+    saveProgress();
+    updateStats();
+    refreshNodeStates(id);
+    renderPhaseMeters();
+  }
+
+  function doneCount() {
+    let count = 0;
+    DATA.TOPICS.forEach((t) => {
+      if (isDone(t.id)) count += 1;
+    });
+    return count;
+  }
+
+  /* ---------- Static sections ---------- */
+
+  function renderStartHere() {
+    els.startList.innerHTML = DATA.START_HERE.map((step) => `<li>${esc(step)}</li>`).join("");
+  }
+
+  function renderResources() {
+    els.resourceGrid.innerHTML = DATA.RESOURCES.map((group) => {
+      const items = group.items
+        .map((item) => {
+          const kindLabel = item.kind === "official" ? "official" : "community";
+          const kindClass = item.kind === "official" ? "kind kind-official" : "kind";
+          return `
+            <li>
+              <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.name)}</a><span class="${kindClass}">${kindLabel}</span>
+              <small>${esc(item.note)}</small>
+            </li>`;
+        })
+        .join("");
+      return `
+        <article class="resource-card">
+          <h3>${esc(group.category)}</h3>
+          <ul class="resource-list">${items}</ul>
+        </article>`;
+    }).join("");
+  }
+
+  function renderPathOptions() {
+    const options = DATA.PATHS.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    els.pathFilter.insertAdjacentHTML("beforeend", options);
+  }
+
+  /* ---------- Stats ---------- */
+
+  function updateStats() {
+    const total = DATA.TOPICS.length;
+    const done = doneCount();
+    const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+
+    els.statTopics.textContent = String(total);
+    els.statDone.textContent = String(done);
+    els.statPercent.textContent = `${percent}%`;
+    els.progressFill.style.width = `${percent}%`;
+    els.progressBar.setAttribute("aria-valuenow", String(percent));
+  }
+
+  /* ---------- Filtering ---------- */
+
+  function matchesFilters(topic) {
+    if (state.difficulty !== "all" && topic.difficulty !== state.difficulty) return false;
+    if (state.path !== "all" && !topic.paths.includes(state.path)) return false;
+    if (state.hideDone && isDone(topic.id)) return false;
+
+    if (state.query) {
+      const haystack = [
+        topic.title,
+        topic.what,
+        topic.why,
+        topic.difficulty,
+        topic.paths.join(" "),
+        topic.practice.join(" "),
+      ]
+        .join(" ")
+        .toLowerCase();
+      const terms = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+      return terms.every((term) => haystack.includes(term));
+    }
+    return true;
+  }
+
+  /* ---------- Roadmap rendering ---------- */
+
+  function phaseTopics(phaseId) {
+    return DATA.TOPICS.filter((t) => t.phase === phaseId);
+  }
+
+  function renderNode(topic) {
+    const done = isDone(topic.id);
+    const diffClass = topic.difficulty === "Beginner" ? "chip-beginner" : "chip-intermediate";
+    const pathChips = topic.paths
+      .slice(0, 2)
+      .map((p) => `<span class="chip chip-path">${esc(p)}</span>`)
+      .join("");
+    const checkId = `check-${topic.id}`;
+
+    return `
+      <li class="node${done ? " is-done" : ""}" data-topic="${esc(topic.id)}">
+        <button type="button" class="node-open" data-open="${esc(topic.id)}" aria-haspopup="dialog">
+          <span class="node-title">${esc(topic.title)}</span>
+          <span class="node-meta">
+            <span class="chip ${diffClass}">${esc(topic.difficulty)}</span>
+            ${pathChips}
+          </span>
+        </button>
+        <label class="node-check" for="${checkId}">
+          <span class="sr-only">Mark "${esc(topic.title)}" as complete</span>
+          <input type="checkbox" id="${checkId}" data-check="${esc(topic.id)}" ${done ? "checked" : ""} />
+        </label>
+      </li>`;
+  }
+
+  function renderRoadmap() {
+    const sections = DATA.PHASES.map((phase) => {
+      const all = phaseTopics(phase.id);
+      const visible = all.filter(matchesFilters);
+      if (visible.length === 0) return "";
+
+      const doneInPhase = all.filter((t) => isDone(t.id)).length;
+      const headingId = `phase-heading-${slugify(phase.id)}`;
+
+      return `
+        <article class="phase" id="${esc(phase.id)}" aria-labelledby="${headingId}" data-phase="${esc(phase.id)}">
+          <header class="phase-head">
+            <div>
+              <div class="phase-title">
+                <span class="phase-number" aria-hidden="true">${String(phase.number).padStart(2, "0")}</span>
+                <div>
+                  <h3 id="${headingId}">${esc(phase.title)}</h3>
+                  <p class="phase-summary">${esc(phase.summary)}</p>
+                </div>
+              </div>
+            </div>
+            <span class="phase-meter" data-meter="${esc(phase.id)}">${doneInPhase} / ${all.length} done</span>
+          </header>
+          <p class="phase-note">${esc(phase.htbNote)}</p>
+          <ul class="nodes">
+            ${visible.map(renderNode).join("")}
+          </ul>
+        </article>`;
+    });
+
+    const html = sections.join("");
+    els.roadmapBody.innerHTML = html;
+
+    const visibleCount = DATA.TOPICS.filter(matchesFilters).length;
+    els.resultCount.textContent =
+      visibleCount === DATA.TOPICS.length
+        ? `Showing all ${visibleCount} topics`
+        : `Showing ${visibleCount} of ${DATA.TOPICS.length} topics`;
+    els.emptyState.hidden = visibleCount !== 0;
+  }
+
+  function renderPhaseMeters() {
+    DATA.PHASES.forEach((phase) => {
+      const meter = els.roadmapBody.querySelector(`[data-meter="${phase.id}"]`);
+      if (!meter) return;
+      const all = phaseTopics(phase.id);
+      const doneInPhase = all.filter((t) => isDone(t.id)).length;
+      meter.textContent = `${doneInPhase} / ${all.length} done`;
+    });
+  }
+
+  function refreshNodeStates(id) {
+    const node = els.roadmapBody.querySelector(`[data-topic="${id}"]`);
+    if (!node) return;
+    const done = isDone(id);
+    node.classList.toggle("is-done", done);
+    const checkbox = node.querySelector("[data-check]");
+    if (checkbox) checkbox.checked = done;
+  }
+
+  /* ---------- Topic dialog ---------- */
+
+  function resourceList(resources) {
+    if (!resources || resources.length === 0) return "<p class=\"muted\">No resources listed yet.</p>";
+    return `<ul>${resources
+      .map((r) => {
+        const kindLabel = r.kind === "official" ? "official" : "community";
+        return `<li><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.name)}</a> <span class="kind ${r.kind === "official" ? "kind-official" : ""}">${kindLabel}</span></li>`;
+      })
+      .join("")}</ul>`;
+  }
+
+  function listOrText(items) {
+    if (!items || items.length === 0) return "<p class=\"muted\">None. This is a good starting point.</p>";
+    return `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  }
+
+  function openTopic(id, trigger) {
+    const topic = topicById.get(id);
+    if (!topic) return;
+    const phase = DATA.PHASES.find((p) => p.id === topic.phase);
+    const done = isDone(id);
+    const diffClass = topic.difficulty === "Beginner" ? "chip-beginner" : "chip-intermediate";
+
+    els.dialogContent.innerHTML = `
+      <button type="button" class="dialog-close" data-close aria-label="Close topic details">&times;</button>
+      <p class="eyebrow">${esc(phase ? `Phase ${phase.number} · ${phase.title}` : "")}</p>
+      <h2 class="dialog-title" id="dialogTitle">${esc(topic.title)}</h2>
+      <div class="node-meta">
+        <span class="chip ${diffClass}">${esc(topic.difficulty)}</span>
+        ${topic.paths.map((p) => `<span class="chip chip-path">${esc(p)}</span>`).join("")}
+      </div>
+
+      <section class="dialog-section">
+        <h4>What to learn</h4>
+        <p>${esc(topic.what)}</p>
+      </section>
+
+      <section class="dialog-section">
+        <h4>Why it matters</h4>
+        <p>${esc(topic.why)}</p>
+      </section>
+
+      <section class="dialog-section">
+        <h4>Prerequisites</h4>
+        ${listOrText(topic.prereqs)}
+      </section>
+
+      <section class="dialog-section">
+        <h4>Suggested practice</h4>
+        ${listOrText(topic.practice)}
+      </section>
+
+      <section class="dialog-section">
+        <h4>External resources</h4>
+        ${resourceList(topic.resources)}
+      </section>
+
+      <div class="dialog-footer">
+        <label class="done-toggle">
+          <input type="checkbox" data-dialog-check="${esc(topic.id)}" ${done ? "checked" : ""} />
+          <span>Mark as completed</span>
+        </label>
+        <button type="button" class="btn btn-primary" data-close>Close</button>
+      </div>`;
+
+    els.dialog.dataset.topic = id;
+    els.dialog.showModal();
+    els.dialogContent.querySelector(".dialog-close").focus();
+    els.dialog._trigger = trigger || null;
+  }
+
+  function closeDialog() {
+    if (els.dialog.open) els.dialog.close();
+  }
+
+  /* ---------- Reset ---------- */
+
+  function resetProgress() {
+    const total = doneCount();
+    if (total === 0) return;
+    const confirmed = window.confirm(
+      `Reset all progress? This will clear ${total} completed topic${total === 1 ? "" : "s"} saved in this browser. This cannot be undone.`
+    );
+    if (!confirmed) return;
+    state.done.clear();
+    saveProgress();
+    updateStats();
+    renderRoadmap();
+  }
+
+  /* ---------- Navigation ---------- */
+
+  function setNavOpen(open) {
+    els.navToggle.setAttribute("aria-expanded", String(open));
+    els.siteNav.classList.toggle("is-open", open);
+  }
+
+  /* ---------- Event wiring ---------- */
+
+  function bindEvents() {
+    els.searchInput.addEventListener("input", (e) => {
+      state.query = e.target.value.trim();
+      renderRoadmap();
+    });
+
+    els.difficultyFilter.addEventListener("change", (e) => {
+      state.difficulty = e.target.value;
+      renderRoadmap();
+    });
+
+    els.pathFilter.addEventListener("change", (e) => {
+      state.path = e.target.value;
+      renderRoadmap();
+    });
+
+    els.hideDone.addEventListener("change", (e) => {
+      state.hideDone = e.target.checked;
+      renderRoadmap();
+    });
+
+    els.resetBtn.addEventListener("click", resetProgress);
+
+    // Delegated handlers for the roadmap: open details, toggle completion.
+    els.roadmapBody.addEventListener("click", (e) => {
+      const opener = e.target.closest("[data-open]");
+      if (opener) {
+        openTopic(opener.dataset.open, opener);
+      }
+    });
+
+    els.roadmapBody.addEventListener("change", (e) => {
+      const checkbox = e.target.closest("[data-check]");
+      if (!checkbox) return;
+      const id = checkbox.dataset.check;
+      setDone(id, checkbox.checked);
+      // Hiding completed topics changes the list, so re-render when that filter is on.
+      if (state.hideDone) renderRoadmap();
+    });
+
+    // Dialog interactions.
+    els.dialogContent.addEventListener("click", (e) => {
+      if (e.target.closest("[data-close]")) {
+        closeDialog();
+      }
+    });
+
+    els.dialogContent.addEventListener("change", (e) => {
+      const checkbox = e.target.closest("[data-dialog-check]");
+      if (!checkbox) return;
+      const id = checkbox.dataset.dialogCheck;
+      setDone(id, checkbox.checked);
+      if (state.hideDone) renderRoadmap();
+    });
+
+    // Close when clicking the backdrop (the dialog element itself receives the click).
+    els.dialog.addEventListener("click", (e) => {
+      if (e.target === els.dialog) closeDialog();
+    });
+
+    els.dialog.addEventListener("close", () => {
+      const trigger = els.dialog._trigger;
+      if (trigger && typeof trigger.focus === "function" && document.contains(trigger)) {
+        trigger.focus({ preventScroll: true });
+      }
+      els.dialog._trigger = null;
+    });
+
+    // Mobile navigation.
+    els.navToggle.addEventListener("click", () => {
+      setNavOpen(els.navToggle.getAttribute("aria-expanded") !== "true");
+    });
+
+    els.siteNav.addEventListener("click", (e) => {
+      if (e.target.closest("a")) setNavOpen(false);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setNavOpen(false);
+    });
+
+    // Close the mobile menu if the viewport grows to desktop size.
+    const mq = window.matchMedia("(min-width: 761px)");
+    const handleMq = (event) => {
+      if (event.matches) setNavOpen(false);
+    };
+    if (mq.addEventListener) {
+      mq.addEventListener("change", handleMq);
+    } else if (mq.addListener) {
+      mq.addListener(handleMq);
+    }
+
+    // Keep the progress consistent if another tab changes it.
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEY) return;
+      state.done = loadProgress();
+      updateStats();
+      renderRoadmap();
+    });
+  }
+
+  /* ---------- Init ---------- */
+
+  function init() {
+    renderStartHere();
+    renderResources();
+    renderPathOptions();
+    updateStats();
+    renderRoadmap();
+    bindEvents();
+  }
+
+  init();
+})();
