@@ -12,11 +12,12 @@ HTB Roadmap is an independent community project. It is not affiliated with or en
 - **Interactive roadmap** with clickable nodes and connected learning paths
 - **Topic details** covering what to learn, why it matters, prerequisites, practice tasks and resources
 - **Progress tracking** with completion checkboxes, a progress percentage and per-phase counts
+- **Progress backup** with JSON export and import to move progress between browsers or devices
 - **Search** across titles, descriptions and practice tasks
 - **Filters** by difficulty and by learning path
 - **Start Here** guide for absolute beginners
 - **Resources section** with every link labelled as *official* or *community*
-- **Saved in your browser.** Progress lives in `localStorage`, so nothing is sent to a server
+- **Saved in your browser.** Progress lives in `localStorage`; export/import files stay on your device and are never sent to a server
 - **Reset progress** with a confirmation step
 - **Responsive and accessible.** Works on phones, tablets and desktops, with keyboard navigation and reduced-motion support
 
@@ -156,7 +157,7 @@ these skills against systems you do not control.
 - [x] Search, difficulty and path filters
 - [x] Start Here guide and resources section
 - [ ] Verified Hack The Box module links, added once checked against the live catalog
-- [ ] Export and import of progress as a file
+- [x] Export and import of progress as a file
 - [ ] Printable one-page view of the roadmap
 - [ ] Translations
 

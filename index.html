@@ -110,6 +110,15 @@
           <button class="btn btn-ghost" id="resetBtn" type="button">Reset progress</button>
         </div>
 
+        <div class="progress-tools">
+          <p class="progress-tools-note">Progress is saved in this browser. Export a backup to move it to another device.</p>
+          <div class="progress-tools-actions">
+            <button class="btn btn-ghost" id="exportProgressBtn" type="button">Export progress</button>
+            <button class="btn btn-ghost" id="importProgressBtn" type="button">Import progress</button>
+            <input id="importProgressFile" type="file" accept=".json,application/json" hidden />
+          </div>
+        </div>
+        <p class="progress-message" id="progressMessage" aria-live="polite" role="status"></p>
         <p class="result-count" id="resultCount" aria-live="polite"></p>
         <div id="roadmapBody" class="roadmap"></div>
         <p class="empty" id="emptyState" hidden>No topics match these filters. Try clearing the search or filters.</p>

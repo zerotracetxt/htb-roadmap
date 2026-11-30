@@ -13,6 +13,9 @@
   }
 
   const STORAGE_KEY = "htb-roadmap:progress:v1";
+  const PROGRESS_FORMAT = "htb-roadmap-progress";
+  const PROGRESS_VERSION = 1;
+  const knownTopicIds = new Set(DATA.TOPICS.map((topic) => topic.id));
 
   const state = {
     done: loadProgress(),
@@ -34,6 +37,10 @@
     pathFilter: document.getElementById("pathFilter"),
     hideDone: document.getElementById("hideDone"),
     resetBtn: document.getElementById("resetBtn"),
+    exportProgressBtn: document.getElementById("exportProgressBtn"),
+    importProgressBtn: document.getElementById("importProgressBtn"),
+    importProgressFile: document.getElementById("importProgressFile"),
+    progressMessage: document.getElementById("progressMessage"),
     resultCount: document.getElementById("resultCount"),
     roadmapBody: document.getElementById("roadmapBody"),
     emptyState: document.getElementById("emptyState"),
@@ -66,7 +73,9 @@
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return new Set();
       const parsed = JSON.parse(raw);
-      return new Set(Array.isArray(parsed) ? parsed : []);
+      return new Set(Array.isArray(parsed)
+        ? parsed.filter((id) => typeof id === "string" && knownTopicIds.has(id))
+        : []);
     } catch (err) {
       return new Set();
     }
@@ -78,6 +87,61 @@
     } catch (err) {
       // Storage may be unavailable (private mode, blocked). Progress still works for this session.
     }
+  }
+
+  function setProgressMessage(message, status = "success") {
+    els.progressMessage.textContent = message;
+    els.progressMessage.dataset.state = status;
+  }
+
+  function exportProgress() {
+    const backup = {
+      format: PROGRESS_FORMAT,
+      version: PROGRESS_VERSION,
+      exportedAt: new Date().toISOString(),
+      completedTopicIds: DATA.TOPICS.filter((topic) => isDone(topic.id)).map((topic) => topic.id),
+    };
+    const blob = new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: "application/json" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `htb-roadmap-progress-${backup.exportedAt.slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    setProgressMessage(`Exported progress for ${backup.completedTopicIds.length} completed topics.`);
+  }
+
+  async function importProgress(file) {
+    if (file.size > 1024 * 1024) throw new Error("File is too large.");
+    const backup = JSON.parse(await file.text());
+    if (
+      !backup ||
+      backup.format !== PROGRESS_FORMAT ||
+      backup.version !== PROGRESS_VERSION ||
+      !Array.isArray(backup.completedTopicIds) ||
+      backup.completedTopicIds.some((id) => typeof id !== "string")
+    ) {
+      throw new Error("Invalid progress backup.");
+    }
+
+    const importedIds = new Set(backup.completedTopicIds.filter((id) => knownTopicIds.has(id)));
+    const skippedCount = backup.completedTopicIds.filter((id) => !knownTopicIds.has(id)).length;
+    if (backup.completedTopicIds.length > 0 && importedIds.size === 0) {
+      throw new Error("Backup contains no topic IDs from this roadmap.");
+    }
+    if (state.done.size > 0 && !window.confirm("Importing this backup will replace the progress saved in this browser. Continue?")) {
+      setProgressMessage("Import cancelled. Your current progress was kept.", "info");
+      return;
+    }
+
+    state.done = importedIds;
+    saveProgress();
+    updateStats();
+    renderRoadmap();
+    const skippedNote = skippedCount ? ` Ignored ${skippedCount} unknown topic IDs.` : "";
+    setProgressMessage(`Imported ${state.done.size} completed topics.${skippedNote}`);
   }
 
   function isDone(id) {
@@ -387,6 +451,19 @@
     });
 
     els.resetBtn.addEventListener("click", resetProgress);
+    els.exportProgressBtn.addEventListener("click", exportProgress);
+    els.importProgressBtn.addEventListener("click", () => els.importProgressFile.click());
+    els.importProgressFile.addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        await importProgress(file);
+      } catch (err) {
+        setProgressMessage("Import failed. Choose a valid HTB Roadmap progress backup (JSON).", "error");
+      } finally {
+        event.target.value = "";
+      }
+    });
 
     // Delegated handlers for the roadmap: open details, toggle completion.
     els.roadmapBody.addEventListener("click", (e) => {
