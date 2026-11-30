@@ -53,11 +53,12 @@ These checks validate roadmap data and JavaScript syntax. Browser interactions s
 
 ## Deploy with GitHub Pages
 
+The included GitHub Actions workflow deploys the static site whenever a change is pushed to `main`.
+
 1. Push this repository to GitHub.
-2. Go to **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**.
-4. Select your default branch and the `/ (root)` folder, then save.
-5. After a minute, the site is live at `https://<your-username>.github.io/<repository-name>/`.
+2. Go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. The `Deploy static site to GitHub Pages` workflow runs automatically; you can also start it from **Actions → Deploy static site to GitHub Pages → Run workflow**.
+4. After the workflow succeeds, the site is live at `https://<your-username>.github.io/<repository-name>/`.
 
 ## Project structure
 
@@ -74,7 +75,9 @@ htb-roadmap/
 ├── docs/
 │   └── screenshots/            # README previews and screenshots
 ├── .github/
-│   └── ISSUE_TEMPLATE/         # Bug, content and feature templates
+│   ├── ISSUE_TEMPLATE/         # Bug, content and feature templates
+│   └── workflows/
+│       └── pages.yml           # Deploy the static site to GitHub Pages
 ├── CONTRIBUTING.md             # How to contribute
 ├── LICENSE                     # MIT License
 └── README.md
