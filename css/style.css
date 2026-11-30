@@ -563,6 +563,49 @@ select {
 .progress-message[data-state="info"] {
   color: var(--text-muted);
 }
+.next-topic {
+  margin: 1.25rem 0;
+}
+.next-topic-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  padding: 1.25rem 1.5rem;
+  background: linear-gradient(115deg, var(--accent-soft), var(--surface) 62%);
+  border: 1px solid rgba(61, 220, 132, 0.25);
+  border-radius: var(--radius);
+}
+.next-topic-main {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.next-topic-label {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin: 0 0 0.35rem;
+}
+.next-topic-card h3 {
+  font-size: 1.15rem;
+  margin: 0 0 0.25rem;
+}
+.next-topic-meta {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  margin: 0 0 0.4rem;
+}
+.next-topic-summary {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+.next-topic-action {
+  flex: 0 0 auto;
+}
 .empty {
   text-align: center;
   color: var(--text-muted);

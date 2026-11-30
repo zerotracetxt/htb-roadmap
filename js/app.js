@@ -41,6 +41,7 @@
     importProgressBtn: document.getElementById("importProgressBtn"),
     importProgressFile: document.getElementById("importProgressFile"),
     progressMessage: document.getElementById("progressMessage"),
+    nextTopic: document.getElementById("nextTopic"),
     resultCount: document.getElementById("resultCount"),
     roadmapBody: document.getElementById("roadmapBody"),
     emptyState: document.getElementById("emptyState"),
@@ -212,6 +213,34 @@
     els.statPercent.textContent = `${percent}%`;
     els.progressFill.style.width = `${percent}%`;
     els.progressBar.setAttribute("aria-valuenow", String(percent));
+    renderNextRecommendation();
+  }
+
+  function renderNextRecommendation() {
+    const next = DATA.TOPICS.find((topic) => !isDone(topic.id));
+    if (!next) {
+      els.nextTopic.innerHTML = `
+        <article class="next-topic-card">
+          <div class="next-topic-main">
+            <p class="next-topic-label">Roadmap complete</p>
+            <h3>You have completed every topic.</h3>
+            <p class="next-topic-summary">Keep practising in authorised labs and revisit any topic whenever you need a refresher.</p>
+          </div>
+        </article>`;
+      return;
+    }
+
+    const phase = DATA.PHASES.find((item) => item.id === next.phase);
+    els.nextTopic.innerHTML = `
+      <article class="next-topic-card">
+        <div class="next-topic-main">
+          <p class="next-topic-label">Suggested next topic</p>
+          <h3>${esc(next.title)}</h3>
+          <p class="next-topic-meta">Phase ${phase.number} · ${esc(next.difficulty)}</p>
+          <p class="next-topic-summary">${esc(next.what)}</p>
+        </div>
+        <button class="btn btn-primary next-topic-action" type="button" data-next-topic="${esc(next.id)}">View topic</button>
+      </article>`;
   }
 
   /* ---------- Filtering ---------- */
@@ -463,6 +492,11 @@
       } finally {
         event.target.value = "";
       }
+    });
+
+    els.nextTopic.addEventListener("click", (event) => {
+      const opener = event.target.closest("[data-next-topic]");
+      if (opener) openTopic(opener.dataset.nextTopic, opener);
     });
 
     // Delegated handlers for the roadmap: open details, toggle completion.

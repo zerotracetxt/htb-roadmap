@@ -10,6 +10,7 @@ HTB Roadmap is an independent community project. It is not affiliated with or en
 
 - **Eight learning phases**, from computer fundamentals to specialised paths
 - **Interactive roadmap** with clickable nodes and connected learning paths
+- **Next-topic suggestion** that points learners to the next unfinished item in roadmap order
 - **Topic details** covering what to learn, why it matters, prerequisites, practice tasks and resources
 - **Progress tracking** with completion checkboxes, a progress percentage and per-phase counts
 - **Progress backup** with JSON export and import to move progress between browsers or devices
