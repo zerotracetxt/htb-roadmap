@@ -11,11 +11,14 @@ HTB Roadmap is an independent community project. It is not affiliated with or en
 - **Eight learning phases**, from computer fundamentals to specialised paths
 - **Interactive roadmap** with clickable nodes and connected learning paths
 - **Next-topic suggestion** that points learners to the next unfinished item in roadmap order
+- **Achievement badges** for milestones, completed phases, and finished learning paths, with unlock notices
 - **Topic details** covering what to learn, why it matters, prerequisites, practice tasks and resources
 - **Progress tracking** with completion checkboxes, a progress percentage and per-phase counts
 - **Progress backup** with JSON export and import to move progress between browsers or devices
 - **Search** across titles, descriptions and practice tasks
 - **Filters** by difficulty and by learning path
+- **Clear filters** button and `/` keyboard shortcut to jump to topic search
+- **Light and dark themes** with the selected appearance saved in this browser
 - **Start Here** guide for absolute beginners
 - **Resources section** with every link labelled as *official* or *community*
 - **Saved in your browser.** Progress lives in `localStorage`; export/import files stay on your device and are never sent to a server
@@ -48,7 +51,7 @@ The roadmap content has a small test suite using Node.js's built-in test runner;
 
 ```bash
 node --test
-node --check js/data.js && node --check js/app.js
+node --check js/data.js && node --check js/achievements.js && node --check js/app.js
 ```
 
 These checks validate roadmap data and JavaScript syntax. Browser interactions such as progress tracking and filters should still be tested manually.
@@ -68,12 +71,14 @@ The included GitHub Actions workflow deploys the static site whenever a change i
 htb-roadmap/
 ├── index.html                  # Page structure and sections
 ├── css/
-│   └── style.css               # Dark theme, layout, responsive rules
+│   └── style.css               # Themes, layout, responsive rules
 ├── js/
 │   ├── data.js                 # All roadmap content (phases, topics, resources)
+│   ├── achievements.js         # Milestone, phase, and learning-path badge rules
 │   └── app.js                  # Rendering, filters, progress, dialog, navigation
 ├── tests/
-│   └── roadmap-data.test.js    # Roadmap content validation tests
+│   ├── roadmap-data.test.js    # Roadmap content validation tests
+│   └── roadmap-achievements.test.js # Badge unlock rule tests
 ├── docs/
 │   └── screenshots/            # README previews and screenshots
 ├── .github/

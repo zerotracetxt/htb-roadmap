@@ -11,8 +11,14 @@
     console.error("HTB Roadmap: data.js did not load.");
     return;
   }
+  const BADGES = window.HTB_ROADMAP_ACHIEVEMENTS;
+  if (!BADGES) {
+    console.error("HTB Roadmap: achievements.js did not load.");
+    return;
+  }
 
   const STORAGE_KEY = "htb-roadmap:progress:v1";
+  const THEME_KEY = "htb-roadmap:theme:v1";
   const PROGRESS_FORMAT = "htb-roadmap-progress";
   const PROGRESS_VERSION = 1;
   const knownTopicIds = new Set(DATA.TOPICS.map((topic) => topic.id));
@@ -29,6 +35,10 @@
     statTopics: document.getElementById("statTopics"),
     statDone: document.getElementById("statDone"),
     statPercent: document.getElementById("statPercent"),
+    themeToggle: document.getElementById("themeToggle"),
+    clearFiltersBtn: document.getElementById("clearFiltersBtn"),
+    badgeSummary: document.getElementById("badgeSummary"),
+    badgesGrid: document.getElementById("badgesGrid"),
     progressBar: document.getElementById("progressBar"),
     progressFill: document.getElementById("progressFill"),
     startList: document.getElementById("startList"),
@@ -67,6 +77,33 @@
 
   function slugify(text) {
     return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  }
+
+  function applyTheme(theme, persist = true) {
+    const selected = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = selected;
+    const light = selected === "light";
+    els.themeToggle.setAttribute("aria-pressed", String(light));
+    els.themeToggle.setAttribute("aria-label", `Switch to ${light ? "dark" : "light"} theme`);
+    els.themeToggle.querySelector(".theme-toggle-label").textContent = light ? "Dark mode" : "Light mode";
+    els.themeToggle.querySelector(".theme-toggle-icon").textContent = light ? "☾" : "◐";
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_KEY, selected);
+      } catch (err) {
+        // Theme still changes for this session when storage is unavailable.
+      }
+    }
+  }
+
+  function loadTheme() {
+    let saved = "dark";
+    try {
+      saved = window.localStorage.getItem(THEME_KEY) || "dark";
+    } catch (err) {
+      // Keep the default theme if storage is unavailable.
+    }
+    applyTheme(saved, false);
   }
 
   function loadProgress() {
@@ -128,6 +165,7 @@
     }
 
     const importedIds = new Set(backup.completedTopicIds.filter((id) => knownTopicIds.has(id)));
+    const earnedBefore = new Set(BADGES.getBadges(DATA, state.done).filter((badge) => badge.earned).map((badge) => badge.id));
     const skippedCount = backup.completedTopicIds.filter((id) => !knownTopicIds.has(id)).length;
     if (backup.completedTopicIds.length > 0 && importedIds.size === 0) {
       throw new Error("Backup contains no topic IDs from this roadmap.");
@@ -142,7 +180,10 @@
     updateStats();
     renderRoadmap();
     const skippedNote = skippedCount ? ` Ignored ${skippedCount} unknown topic IDs.` : "";
-    setProgressMessage(`Imported ${state.done.size} completed topics.${skippedNote}`);
+    const newlyEarned = BADGES.getBadges(DATA, state.done)
+      .filter((badge) => badge.earned && !earnedBefore.has(badge.id));
+    const badgeNote = newlyEarned.length ? ` Badges unlocked: ${newlyEarned.map((badge) => badge.title).join(", ")}.` : "";
+    setProgressMessage(`Imported ${state.done.size} completed topics.${skippedNote}${badgeNote}`, newlyEarned.length ? "badge" : "success");
   }
 
   function isDone(id) {
@@ -150,6 +191,9 @@
   }
 
   function setDone(id, value) {
+    const wasDone = isDone(id);
+    if (wasDone === value) return;
+    const earnedBefore = new Set(BADGES.getBadges(DATA, state.done).filter((badge) => badge.earned).map((badge) => badge.id));
     if (value) {
       state.done.add(id);
     } else {
@@ -159,6 +203,11 @@
     updateStats();
     refreshNodeStates(id);
     renderPhaseMeters();
+    const newlyEarned = BADGES.getBadges(DATA, state.done)
+      .filter((badge) => badge.earned && !earnedBefore.has(badge.id));
+    if (newlyEarned.length) {
+      setProgressMessage(`Badge${newlyEarned.length === 1 ? "" : "s"} unlocked: ${newlyEarned.map((badge) => badge.title).join(", ")}!`, "badge");
+    }
   }
 
   function doneCount() {
@@ -214,6 +263,23 @@
     els.progressFill.style.width = `${percent}%`;
     els.progressBar.setAttribute("aria-valuenow", String(percent));
     renderNextRecommendation();
+    renderBadges();
+  }
+
+  function renderBadges() {
+    const badges = BADGES.getBadges(DATA, state.done);
+    const earned = badges.filter((badge) => badge.earned).length;
+    els.badgeSummary.textContent = `${earned} of ${badges.length} badges earned.`;
+    els.badgesGrid.innerHTML = badges.map((badge) => `
+      <article class="badge-card${badge.earned ? " is-earned" : " is-locked"}" aria-label="${esc(badge.title)}: ${badge.earned ? "earned" : "locked"}">
+        <span class="badge-mark" aria-hidden="true">${esc(badge.mark)}</span>
+        <div class="badge-copy">
+          <p class="badge-category">${esc(badge.category)}</p>
+          <h3>${esc(badge.title)}</h3>
+          <p class="badge-description">${esc(badge.description)}</p>
+        </div>
+        <span class="badge-state">${badge.earned ? "Earned" : "Locked"}</span>
+      </article>`).join("");
   }
 
   function renderNextRecommendation() {
@@ -449,6 +515,19 @@
     renderRoadmap();
   }
 
+  function clearFilters() {
+    state.query = "";
+    state.difficulty = "all";
+    state.path = "all";
+    state.hideDone = false;
+    els.searchInput.value = "";
+    els.difficultyFilter.value = "all";
+    els.pathFilter.value = "all";
+    els.hideDone.checked = false;
+    renderRoadmap();
+    setProgressMessage("Filters cleared.", "info");
+  }
+
   /* ---------- Navigation ---------- */
 
   function setNavOpen(open) {
@@ -480,6 +559,10 @@
     });
 
     els.resetBtn.addEventListener("click", resetProgress);
+    els.clearFiltersBtn.addEventListener("click", clearFilters);
+    els.themeToggle.addEventListener("click", () => {
+      applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    });
     els.exportProgressBtn.addEventListener("click", exportProgress);
     els.importProgressBtn.addEventListener("click", () => els.importProgressFile.click());
     els.importProgressFile.addEventListener("change", async (event) => {
@@ -555,6 +638,14 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") setNavOpen(false);
+      const target = e.target;
+      const editing = target instanceof HTMLElement && (
+        target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !editing && !els.dialog.open) {
+        e.preventDefault();
+        els.searchInput.focus();
+      }
     });
 
     // Close the mobile menu if the viewport grows to desktop size.
@@ -580,6 +671,7 @@
   /* ---------- Init ---------- */
 
   function init() {
+    loadTheme();
     renderStartHere();
     renderResources();
     renderPathOptions();
