@@ -19,6 +19,12 @@ A structured, open-source roadmap for learning cybersecurity fundamentals and in
 
 HTB Roadmap is an independent community project. It is not affiliated with or endorsed by Hack The Box.
 
+## Contents
+
+[Overview](#overview) · [Learning phases](#learning-phases) · [Features](#features) · [Academy mapping](#htb-academy-mapping-status) · [Run locally](#run-locally) · [Development checks](#development-checks)
+
+[Deployment](#deployment) · [Project structure](#project-structure) · [Contributing](#contributing) · [Responsible use](#responsible-use) · [License](#license)
+
 ## Overview
 
 The roadmap organizes **55 topics across eight phases**, from computer and Linux fundamentals through networking, web security, reconnaissance, defensive security, and specialist paths. Each topic provides a learning objective, prerequisites, suggested practice, and an estimated study-time range.
