@@ -29,6 +29,7 @@
         <a href="#roadmap">Roadmap</a>
         <a href="#achievements">Achievements</a>
         <a href="#resources">Resources</a>
+        <a href="#faq">FAQ</a>
         <a href="#about">About</a>
       </nav>
     </div>
@@ -82,9 +83,25 @@
           <p class="eyebrow">Learning path</p>
           <h2 id="roadmapTitle">The roadmap</h2>
           <p class="section-sub">Select any topic to see details. Tick it off once you can explain it and have practised it.</p>
+          <p class="academy-coverage-summary" id="academyCoverageSummary" role="status"></p>
         </header>
 
         <div class="next-topic" id="nextTopic" aria-live="polite" aria-atomic="true"></div>
+
+        <section class="career-paths" aria-labelledby="careerPathsTitle">
+          <div class="career-paths-head">
+            <h3 id="careerPathsTitle">Choose a career goal</h3>
+            <p>Pick a role to focus the roadmap. Shared fundamentals stay in the route where they are relevant.</p>
+          </div>
+          <div class="career-path-grid" id="careerPathGrid"></div>
+        </section>
+
+        <div class="print-summary" id="printSummary" hidden aria-labelledby="printSummaryTitle">
+          <h2 id="printSummaryTitle">HTB Roadmap — one-page overview</h2>
+          <p class="print-summary-meta"><span id="printSummaryTotals"></span> · Study-time estimates are approximate.</p>
+          <div class="print-phase-grid" id="printPhaseGrid"></div>
+          <p class="print-summary-foot">Independent community project · Not affiliated with Hack The Box · Learn and practise only with permission.</p>
+        </div>
 
         <div class="toolbar" role="search">
           <div class="field search-field">
@@ -112,6 +129,7 @@
             </label>
           </div>
           <button class="btn btn-ghost" id="clearFiltersBtn" type="button">Clear filters</button>
+          <button class="btn btn-ghost" id="printRoadmapBtn" type="button">Print one-page summary</button>
           <button class="btn btn-ghost" id="resetBtn" type="button">Reset progress</button>
         </div>
 
@@ -152,6 +170,42 @@
       </div>
     </section>
 
+    <section class="section faq" id="faq" aria-labelledby="faqTitle">
+      <div class="container faq-inner">
+        <header class="section-head">
+          <p class="eyebrow">Quick answers</p>
+          <h2 id="faqTitle">Frequently asked questions</h2>
+        </header>
+        <details class="faq-item">
+          <summary>Is this an official Hack The Box roadmap?</summary>
+          <p>No. This is an independent community project and is not affiliated with or endorsed by Hack The Box. Confirmed HTB Academy mappings include an official evidence page and verification date. Topics not yet checked are marked unverified and do not assert a module link; module names and availability may change.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How should I use the estimated study times?</summary>
+          <p>They are rough estimates for focused study and a first practice attempt, not guarantees. Your prior experience, reading speed, and time spent troubleshooting can change the actual duration.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I follow a route for a specific job goal?</summary>
+          <p>Choose Penetration Tester, SOC Analyst, or Digital Forensics above the roadmap. Each route orders relevant topics and includes shared fundamentals where they help that role.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Why are prerequisites clickable?</summary>
+          <p>Open a topic and select a prerequisite to jump directly to its explanation. You can close the details panel to return to the topic that first opened it.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Will my progress sync between devices?</summary>
+          <p>No. Progress is stored in this browser. Use Export progress on one device and Import progress on another to move a JSON backup.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Where can I report an error or contribute?</summary>
+          <p>Use the <a href="https://github.com/zerotracetxt/htb-roadmap/issues/new/choose" target="_blank" rel="noopener noreferrer">GitHub issue templates</a> for corrections, accessibility issues, and ideas. Read <a href="CONTRIBUTING.md">the contribution guide</a> before changing Academy module links.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Where may I practise security skills?</summary>
+          <p>Only test systems you own, have explicit permission to assess, or that are intentionally provided as training labs. Respect the written scope and rules for each lab.</p>
+        </details>
+      </div>
+    </section>
     <section class="section about" id="about" aria-labelledby="aboutTitle">
       <div class="container about-inner">
         <header class="section-head">

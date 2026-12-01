@@ -29,6 +29,7 @@
     difficulty: "all",
     path: "all",
     hideDone: false,
+    careerPath: "all",
   };
 
   const els = {
@@ -54,6 +55,11 @@
     nextTopic: document.getElementById("nextTopic"),
     resultCount: document.getElementById("resultCount"),
     roadmapBody: document.getElementById("roadmapBody"),
+    academyCoverageSummary: document.getElementById("academyCoverageSummary"),
+    careerPathGrid: document.getElementById("careerPathGrid"),
+    printRoadmapBtn: document.getElementById("printRoadmapBtn"),
+    printSummaryTotals: document.getElementById("printSummaryTotals"),
+    printPhaseGrid: document.getElementById("printPhaseGrid"),
     emptyState: document.getElementById("emptyState"),
     resourceGrid: document.getElementById("resourceGrid"),
     navToggle: document.getElementById("navToggle"),
@@ -63,6 +69,8 @@
   };
 
   const topicById = new Map(DATA.TOPICS.map((t) => [t.id, t]));
+  const topicByTitle = new Map(DATA.TOPICS.map((t) => [t.title, t]));
+  let dialogReturnFocus = null;
 
   /* ---------- Utilities ---------- */
 
@@ -218,6 +226,46 @@
     return count;
   }
 
+  function formatEstimate(range) {
+    const minHours = range.min / 60;
+    const maxHours = range.max / 60;
+    const format = (hours) => Number.isInteger(hours) ? String(hours) : String(Number(hours.toFixed(1)));
+    return `${format(minHours)}–${format(maxHours)} h`;
+  }
+  function careerPathEstimate(path) {
+    return path.topicIds.reduce((total, id) => {
+      const topic = topicById.get(id);
+      return topic
+        ? { min: total.min + topic.estimatedMinutes.min, max: total.max + topic.estimatedMinutes.max }
+        : total;
+    }, { min: 0, max: 0 });
+  }
+  function renderCareerPaths() {
+    els.careerPathGrid.innerHTML = DATA.CAREER_PATHS.map((path) => {
+      const active = state.careerPath === path.id;
+      return `<article class="career-path-card${active ? " is-active" : ""}">
+        <div class="career-path-card-heading"><h4>${esc(path.title)}</h4><span>${path.topicIds.length} topics · ${formatEstimate(careerPathEstimate(path))}</span></div>
+        <p>${esc(path.description)}</p>
+        <button class="btn btn-ghost career-path-button" type="button" data-career-path="${esc(path.id)}" aria-pressed="${active}">${active ? "Selected · show all topics" : "Follow this route"}</button>
+      </article>`;
+    }).join("");
+  }
+  function renderPrintSummary() {
+    const totalMin = DATA.TOPICS.reduce((sum, topic) => sum + topic.estimatedMinutes.min, 0);
+    const totalMax = DATA.TOPICS.reduce((sum, topic) => sum + topic.estimatedMinutes.max, 0);
+    els.printSummaryTotals.textContent = `${DATA.TOPICS.length} topics · ${DATA.PHASES.length} phases · ${formatEstimate({min:totalMin,max:totalMax})} total study time`;
+    els.printPhaseGrid.innerHTML = DATA.PHASES.map((phase) => {
+      const topics = DATA.TOPICS.filter((topic) => topic.phase === phase.id);
+      return `<article class="print-phase"><h3>${String(phase.number).padStart(2, "0")} · ${esc(phase.title)}</h3><ul>${topics.map((topic) => `<li>${esc(topic.title)}</li>`).join("")}</ul></article>`;
+    }).join("");
+  }
+
+  function renderAcademyCoverageSummary() {
+    const verified = DATA.TOPICS.filter((topic) => topic.academy && topic.academy.status !== "unverified").length;
+    const unverified = DATA.TOPICS.length - verified;
+    els.academyCoverageSummary.textContent = `${verified} of ${DATA.TOPICS.length} topics have verified HTB Academy mapping data; ${unverified} are not verified yet. Unverified topics have no asserted Academy module links.`;
+  }
+
   /* ---------- Static sections ---------- */
 
   function renderStartHere() {
@@ -283,13 +331,19 @@
   }
 
   function renderNextRecommendation() {
-    const next = DATA.TOPICS.find((topic) => !isDone(topic.id));
+    const selectedCareer = DATA.CAREER_PATHS.find((path) => path.id === state.careerPath);
+    const routeTopics = selectedCareer ? new Set(selectedCareer.topicIds) : null;
+    const next = DATA.TOPICS.find((topic) => (!routeTopics || routeTopics.has(topic.id)) && !isDone(topic.id));
     if (!next) {
+      const completionTitle = selectedCareer
+        ? `You have completed every topic in ${selectedCareer.title}.`
+        : "You have completed every topic.";
+      const completionLabel = selectedCareer ? "Career route complete" : "Roadmap complete";
       els.nextTopic.innerHTML = `
         <article class="next-topic-card">
           <div class="next-topic-main">
-            <p class="next-topic-label">Roadmap complete</p>
-            <h3>You have completed every topic.</h3>
+            <p class="next-topic-label">${esc(completionLabel)}</p>
+            <h3>${esc(completionTitle)}</h3>
             <p class="next-topic-summary">Keep practising in authorised labs and revisit any topic whenever you need a refresher.</p>
           </div>
         </article>`;
@@ -302,7 +356,7 @@
         <div class="next-topic-main">
           <p class="next-topic-label">Suggested next topic</p>
           <h3>${esc(next.title)}</h3>
-          <p class="next-topic-meta">Phase ${phase.number} · ${esc(next.difficulty)}</p>
+          <p class="next-topic-meta">Phase ${phase.number} · ${esc(next.difficulty)} · ${formatEstimate(next.estimatedMinutes)}</p>
           <p class="next-topic-summary">${esc(next.what)}</p>
         </div>
         <button class="btn btn-primary next-topic-action" type="button" data-next-topic="${esc(next.id)}">View topic</button>
@@ -314,6 +368,10 @@
   function matchesFilters(topic) {
     if (state.difficulty !== "all" && topic.difficulty !== state.difficulty) return false;
     if (state.path !== "all" && !topic.paths.includes(state.path)) return false;
+    if (state.careerPath !== "all") {
+      const career = DATA.CAREER_PATHS.find((path) => path.id === state.careerPath);
+      if (!career || !career.topicIds.includes(topic.id)) return false;
+    }
     if (state.hideDone && isDone(topic.id)) return false;
 
     if (state.query) {
@@ -342,6 +400,8 @@
   function renderNode(topic) {
     const done = isDone(topic.id);
     const diffClass = topic.difficulty === "Beginner" ? "chip-beginner" : "chip-intermediate";
+    const recommended = topic.recommendedStart ? `<span class="chip chip-recommended">Recommended start</span>` : "";
+    const timeChip = `<span class="chip chip-time">${formatEstimate(topic.estimatedMinutes)}</span>`;
     const pathChips = topic.paths
       .slice(0, 2)
       .map((p) => `<span class="chip chip-path">${esc(p)}</span>`)
@@ -355,6 +415,8 @@
           <span class="node-meta">
             <span class="chip ${diffClass}">${esc(topic.difficulty)}</span>
             ${pathChips}
+            ${timeChip}
+            ${recommended}
           </span>
         </button>
         <label class="node-check" for="${checkId}">
@@ -398,6 +460,7 @@
     els.roadmapBody.innerHTML = html;
 
     const visibleCount = DATA.TOPICS.filter(matchesFilters).length;
+    renderNextRecommendation();
     els.resultCount.textContent =
       visibleCount === DATA.TOPICS.length
         ? `Showing all ${visibleCount} topics`
@@ -436,9 +499,46 @@
       .join("")}</ul>`;
   }
 
+  function prerequisiteList(prerequisites) {
+    if (!prerequisites || prerequisites.length === 0) return "<p class=\"muted\">None. This is a good starting point.</p>";
+    return `<ul>${prerequisites.map((title) => {
+      const prerequisite = topicByTitle.get(title);
+      if (!prerequisite) return `<li>${esc(title)}</li>`;
+      return `<li><button type=\"button\" class=\"dialog-topic-link\" data-topic-link=\"${esc(prerequisite.id)}\">${esc(title)}<span class=\"sr-only\"> — open prerequisite details</span></button></li>`;
+    }).join("")}</ul>`;
+  }
   function listOrText(items) {
-    if (!items || items.length === 0) return "<p class=\"muted\">None. This is a good starting point.</p>";
+    if (!items || items.length === 0) return "<p class=\"muted\">None listed.</p>";
     return `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  }
+
+  function academySection(academy) {
+    const record = academy || { status: "unverified", modules: [], checkedOn: null };
+    const labels = {
+      direct_match: "Direct match",
+      related_match: "Partial match",
+      no_direct_match: "No direct match",
+      unverified: "Not verified yet",
+    };
+    const label = labels[record.status] || "Status unavailable";
+    const modules = record.modules && record.modules.length
+      ? `<ul class="academy-modules">${record.modules.map((module) => {
+        const coverage = module.relationship === "direct" ? "Direct coverage" : "Partial coverage";
+        return `<li><a href="${esc(module.url)}" target="_blank" rel="noopener noreferrer">${esc(module.title)}</a><span class="academy-coverage">${coverage}</span></li>`;
+      }).join("")}</ul>`
+      : `<p class="muted">${record.status === "unverified" ? "No Academy module link is asserted for this topic yet." : "No direct module match was identified."}</p>`;
+    const checked = record.checkedOn ? `<p class="academy-checked">Checked on ${esc(record.checkedOn)}.</p>` : "";
+    const evidence = record.evidenceUrl
+      ? `<p><a href="${esc(record.evidenceUrl)}" target="_blank" rel="noopener noreferrer">Official verification page</a></p>`
+      : "";
+    return `<section class="dialog-section academy-section">
+      <h4>HTB Academy mapping</h4>
+      <p><span class="academy-status" role="status">${esc(label)}</span></p>
+      ${record.verificationNote ? `<p>${esc(record.verificationNote)}</p>` : ""}
+      ${modules}
+      ${checked}
+      ${evidence}
+    </section>`;
   }
 
   function openTopic(id, trigger) {
@@ -447,6 +547,7 @@
     const phase = DATA.PHASES.find((p) => p.id === topic.phase);
     const done = isDone(id);
     const diffClass = topic.difficulty === "Beginner" ? "chip-beginner" : "chip-intermediate";
+    if (!els.dialog.open) dialogReturnFocus = trigger || document.activeElement;
 
     els.dialogContent.innerHTML = `
       <button type="button" class="dialog-close" data-close aria-label="Close topic details">&times;</button>
@@ -455,6 +556,8 @@
       <div class="node-meta">
         <span class="chip ${diffClass}">${esc(topic.difficulty)}</span>
         ${topic.paths.map((p) => `<span class="chip chip-path">${esc(p)}</span>`).join("")}
+        <span class="chip chip-time">Estimated ${formatEstimate(topic.estimatedMinutes)}</span>
+        ${topic.recommendedStart ? `<span class="chip chip-recommended">Recommended start</span>` : ""}
       </div>
 
       <section class="dialog-section">
@@ -469,13 +572,15 @@
 
       <section class="dialog-section">
         <h4>Prerequisites</h4>
-        ${listOrText(topic.prereqs)}
+        ${prerequisiteList(topic.prereqs)}
       </section>
 
       <section class="dialog-section">
         <h4>Suggested practice</h4>
         ${listOrText(topic.practice)}
       </section>
+
+      ${academySection(topic.academy)}
 
       <section class="dialog-section">
         <h4>External resources</h4>
@@ -491,9 +596,9 @@
       </div>`;
 
     els.dialog.dataset.topic = id;
-    els.dialog.showModal();
+    if (!els.dialog.open) els.dialog.showModal();
+    els.dialog.setAttribute("aria-labelledby", "dialogTitle");
     els.dialogContent.querySelector(".dialog-close").focus();
-    els.dialog._trigger = trigger || null;
   }
 
   function closeDialog() {
@@ -520,6 +625,8 @@
     state.difficulty = "all";
     state.path = "all";
     state.hideDone = false;
+    state.careerPath = "all";
+    renderCareerPaths();
     els.searchInput.value = "";
     els.difficultyFilter.value = "all";
     els.pathFilter.value = "all";
@@ -560,6 +667,14 @@
 
     els.resetBtn.addEventListener("click", resetProgress);
     els.clearFiltersBtn.addEventListener("click", clearFilters);
+    els.printRoadmapBtn.addEventListener("click", () => window.print());
+    els.careerPathGrid.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-career-path]");
+      if (!button) return;
+      state.careerPath = state.careerPath === button.dataset.careerPath ? "all" : button.dataset.careerPath;
+      renderCareerPaths();
+      renderRoadmap();
+    });
     els.themeToggle.addEventListener("click", () => {
       applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
     });
@@ -601,9 +716,12 @@
 
     // Dialog interactions.
     els.dialogContent.addEventListener("click", (e) => {
-      if (e.target.closest("[data-close]")) {
-        closeDialog();
+      const topicLink = e.target.closest("[data-topic-link]");
+      if (topicLink) {
+        openTopic(topicLink.dataset.topicLink, topicLink);
+        return;
       }
+      if (e.target.closest("[data-close]")) closeDialog();
     });
 
     els.dialogContent.addEventListener("change", (e) => {
@@ -620,11 +738,10 @@
     });
 
     els.dialog.addEventListener("close", () => {
-      const trigger = els.dialog._trigger;
-      if (trigger && typeof trigger.focus === "function" && document.contains(trigger)) {
-        trigger.focus({ preventScroll: true });
+      if (dialogReturnFocus && dialogReturnFocus.isConnected) {
+        dialogReturnFocus.focus({ preventScroll: true });
       }
-      els.dialog._trigger = null;
+      dialogReturnFocus = null;
     });
 
     // Mobile navigation.
@@ -675,6 +792,9 @@
     renderStartHere();
     renderResources();
     renderPathOptions();
+    renderCareerPaths();
+    renderPrintSummary();
+    renderAcademyCoverageSummary();
     updateStats();
     renderRoadmap();
     bindEvents();
